@@ -2,8 +2,8 @@ name: Premarket Night Session
 
 on:
   schedule:
-    # 台灣時間 07:35 = UTC 23:35（夜盤 05:00 收完、開盤 09:00 前）
-    - cron: '35 23 * * 0-4'
+    # 台灣時間 06:45 = UTC 22:45（夜盤 05:00 收完、開盤 09:00 前）
+    - cron: '45 22 * * 0-4'
   workflow_dispatch:  # 允許手動觸發測試
 
 jobs:
