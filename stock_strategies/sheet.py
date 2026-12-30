@@ -3,6 +3,7 @@ import json
 
 import gspread
 from google.oauth2.service_account import Credentials
+from gspread.utils import numericise
 
 
 def get_gsheet():
@@ -17,15 +18,35 @@ def get_gsheet():
     return gc.open_by_key(os.environ["GOOGLE_SHEET_ID"])
 
 
+TEXT_COLUMNS = {"stock_id"}
+
+
+def get_records_keep_text(ws) -> list[dict]:
+    values = ws.get_all_values()
+    if not values:
+        return []
+    headers = [h.strip() for h in values[0]]
+    records = []
+    for row in values[1:]:
+        row = row + [""] * (len(headers) - len(row))
+        rec = {}
+        for h, v in zip(headers, row):
+            rec[h] = v if h in TEXT_COLUMNS else numericise(v)
+        records.append(rec)
+    return records
+
+
 def read_watchlist() -> list[dict]:
     """從 Google Sheet Watchlist 分頁讀股票清單"""
     sh = get_gsheet()
     ws = sh.worksheet("Watchlist")
-    rows = ws.get_all_records()
+    rows = get_records_keep_text(ws)
     enabled = [
         r for r in rows
-        if str(r.get("enabled", "")).upper() in ("TRUE", "1", "YES")
+        if str(r.get("enabled", "")).strip().upper() in ("TRUE", "1", "YES")
     ]
+    for r in enabled:
+        r["stock_id"] = str(r.get("stock_id", "")).strip()
     return enabled
 
 
@@ -96,7 +117,7 @@ def add_to_watchlist(stock_id: str, name: str = "") -> dict:
     name_col = headers.index("name") + 1 if "name" in headers else None
     en_col = headers.index("enabled") + 1
 
-    rows = ws.get_all_records()
+    rows = get_records_keep_text(ws)
     for i, r in enumerate(rows, start=2):  # row 1 是 header
         if str(r.get("stock_id", "")).strip() == str(stock_id).strip():
             current = str(r.get("enabled", "")).upper()
@@ -132,7 +153,7 @@ def remove_from_watchlist(stock_id: str) -> dict:
         return {"status": "no_enabled_column"}
     en_col = headers.index("enabled") + 1
 
-    rows = ws.get_all_records()
+    rows = get_records_keep_text(ws)
     for i, r in enumerate(rows, start=2):
         if str(r.get("stock_id", "")).strip() == str(stock_id).strip():
             ws.update_cell(i, en_col, "FALSE")
@@ -150,7 +171,7 @@ def read_latest_signals(limit: int = 50) -> list[dict]:
         ws = sh.worksheet("Signals")
     except gspread.WorksheetNotFound:
         return []
-    rows = ws.get_all_records()
+    rows = get_records_keep_text(ws)
     if not rows:
         return []
     return rows[-limit:][::-1]  # 最新的在最前面
@@ -172,7 +193,7 @@ def read_performance() -> list[dict]:
         ws = sh.worksheet("Performance")
     except gspread.WorksheetNotFound:
         return []
-    return ws.get_all_records()
+    return get_records_keep_text(ws)
 
 
 def write_performance(records: list[dict]):
